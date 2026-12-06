@@ -18,27 +18,32 @@ jobs:
       - name: Install Ninja
         run: choco install ninja -y
 
-      - name: Setup CUDA 13.0 (inkl. C++ Header)
-        uses: Jimver/cuda-toolkit@v0.2.21
-        with:
-          cuda: '13.0.0'
-          method: 'network'
-          sub-packages: '["nvcc_13.0", "cudart_13.0", "cuda_cudart_13.0", "cuda_cccl_13.0", "cublas_13.0", "cublas_dev_13.0"]'
-
       - name: Configure CMake
+        shell: pwsh
         run: |
+          $cudaDir = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2"
+          $env:CUDA_PATH = $cudaDir
+          $env:Path = "$cudaDir\bin;$env:Path"
+          $env:INCLUDE = "$cudaDir\include;$cudaDir\include\cccl;$env:INCLUDE"
+
           cmake -S . -B build-ada -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_CUDA_ARCHITECTURES=89 `
-            -DCMAKE_CUDA_FLAGS="-allow-unsupported-compiler" `
+            "-DCMAKE_CUDA_COMPILER=$cudaDir/bin/nvcc.exe" `
+            '-DCMAKE_CUDA_FLAGS=-allow-unsupported-compiler -I"C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.2/include" -I"C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.2/include/cccl"' `
             "-DBASALT_MODELS=qwen4exp;qwen35moe;bailingmoe3;inkling2"
 
       - name: Build Basalt-Ada
-        run: cmake --build build-ada -j
+        shell: pwsh
+        run: |
+          $cudaDir = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2"
+          $env:Path = "$cudaDir\bin;$env:Path"
+          cmake --build build-ada -j
 
       - name: Copy CUDA Runtime DLLs
+        shell: pwsh
         run: |
-          $cudaBin = "$env:CUDA_PATH\bin"
+          $cudaBin = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2\bin"
           if (Test-Path "$cudaBin\x64") { $cudaBin = "$cudaBin\x64" }
           Copy-Item "$cudaBin\cudart64_*.dll" -Destination "bin\" -ErrorAction SilentlyContinue
           Copy-Item "$cudaBin\cublas64_*.dll" -Destination "bin\" -ErrorAction SilentlyContinue
