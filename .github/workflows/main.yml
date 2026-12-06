@@ -1,0 +1,30 @@
+name: Build Basalt-Ada Windows
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CUDA Toolkit 13
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: '13.2.0'
+          sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "curand", "curand_dev"]'
+
+      - name: Setup MSVC & Ninja
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure & Build
+        shell: cmd
+        run: |
+          cmake -S . -B build-ada -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=89 "-DBASALT_MODELS=qwen4exp;qwen35moe;bailingmoe3;inkling2"
+          cmake --build build-ada -j
+
+      - name: Upload Binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: basalt-ada-win64
+          path: bin/
