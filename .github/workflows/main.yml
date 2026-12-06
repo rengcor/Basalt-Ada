@@ -15,32 +15,28 @@ jobs:
         with:
           arch: x64
 
-      - name: Install Ninja
-        run: choco install ninja -y
+      - name: Install Ninja & CUDA 13.x
+        run: choco install ninja cuda -y
 
-      - name: Setup Complete CUDA Toolkit
-        uses: Jimver/cuda-toolkit@v0.2.21
-        with:
-          cuda: '12.8.0'
-          method: 'network'
-
-      - name: Configure CMake
+      - name: Configure & Build Basalt-Ada
         shell: pwsh
         run: |
+          $cudaDir = (Get-ChildItem "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.*" | Sort-Object Name -Descending | Select-Object -First 1).FullName
+          if (-not $cudaDir) { throw "CUDA 13.x wurde nicht gefunden!" }
+          Write-Host "Nutze CUDA aus: $cudaDir"
+
+          $env:CUDA_PATH = $cudaDir
+          $env:Path = "$cudaDir\bin;$env:Path"
+
           cmake -S . -B build-ada -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_CUDA_ARCHITECTURES=89 `
-            "-DCUDAToolkit_ROOT=$env:CUDA_PATH" `
+            "-DCUDAToolkit_ROOT=$cudaDir" `
             "-DBASALT_MODELS=qwen4exp;qwen35moe;bailingmoe3;inkling2"
 
-      - name: Build Basalt-Ada
-        shell: pwsh
-        run: cmake --build build-ada -j
+          cmake --build build-ada -j
 
-      - name: Copy CUDA Runtime DLLs
-        shell: pwsh
-        run: |
-          $cudaBin = "$env:CUDA_PATH\bin"
+          $cudaBin = "$cudaDir\bin"
           if (Test-Path "$cudaBin\x64") { $cudaBin = "$cudaBin\x64" }
           Copy-Item "$cudaBin\cudart64_*.dll" -Destination "bin\" -ErrorAction SilentlyContinue
           Copy-Item "$cudaBin\cublas64_*.dll" -Destination "bin\" -ErrorAction SilentlyContinue
