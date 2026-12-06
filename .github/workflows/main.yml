@@ -1,4 +1,5 @@
-name: Build Basalt-Ada Windows
+name: Build Basalt-Ada (Windows sm_89)
+
 on:
   workflow_dispatch:
 
@@ -6,25 +7,45 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-      - name: Install CUDA Toolkit 13
-        uses: Jimver/cuda-toolkit@v0.2.36
-        with:
-          cuda: '13.2.0'
-          sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "curand", "curand_dev"]'
-
-      - name: Setup MSVC & Ninja
+      - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
-      - name: Configure & Build
-        shell: cmd
+      - name: Install Ninja
+        run: choco install ninja -y
+
+      - name: Setup CUDA 13.0 (inkl. C++ Header)
+        uses: Jimver/cuda-toolkit@v0.2.21
+        with:
+          cuda: '13.0.0'
+          method: 'network'
+          sub-packages: '["nvcc_13.0", "cudart_13.0", "cuda_cudart_13.0", "cuda_cccl_13.0", "cublas_13.0", "cublas_dev_13.0"]'
+
+      - name: Configure CMake
         run: |
-          cmake -S . -B build-ada -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=89 "-DBASALT_MODELS=qwen4exp;qwen35moe;bailingmoe3;inkling2"
-          cmake --build build-ada -j
+          cmake -S . -B build-ada -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_CUDA_ARCHITECTURES=89 `
+            -DCMAKE_CUDA_FLAGS="-allow-unsupported-compiler" `
+            "-DBASALT_MODELS=qwen4exp;qwen35moe;bailingmoe3;inkling2"
 
-      - name: Upload Binaries
+      - name: Build Basalt-Ada
+        run: cmake --build build-ada -j
+
+      - name: Copy CUDA Runtime DLLs
+        run: |
+          $cudaBin = "$env:CUDA_PATH\bin"
+          if (Test-Path "$cudaBin\x64") { $cudaBin = "$cudaBin\x64" }
+          Copy-Item "$cudaBin\cudart64_*.dll" -Destination "bin\" -ErrorAction SilentlyContinue
+          Copy-Item "$cudaBin\cublas64_*.dll" -Destination "bin\" -ErrorAction SilentlyContinue
+          Copy-Item "$cudaBin\cublasLt64_*.dll" -Destination "bin\" -ErrorAction SilentlyContinue
+
+      - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: basalt-ada-win64
+          name: Basalt-Ada-Win64-sm89
           path: bin/
