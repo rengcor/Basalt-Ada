@@ -5,12 +5,12 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup MSVC
+      - name: Setup MSVC (Visual Studio 2022)
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
@@ -18,32 +18,29 @@ jobs:
       - name: Install Ninja
         run: choco install ninja -y
 
+      - name: Setup Complete CUDA Toolkit
+        uses: Jimver/cuda-toolkit@v0.2.21
+        with:
+          cuda: '12.8.0'
+          method: 'network'
+
       - name: Configure CMake
         shell: pwsh
         run: |
-          $cudaDir = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2"
-          $env:CUDA_PATH = $cudaDir
-          $env:Path = "$cudaDir\bin;$env:Path"
-          $env:INCLUDE = "$cudaDir\include;$cudaDir\include\cccl;$env:INCLUDE"
-
           cmake -S . -B build-ada -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_CUDA_ARCHITECTURES=89 `
-            "-DCMAKE_CUDA_COMPILER=$cudaDir/bin/nvcc.exe" `
-            '-DCMAKE_CUDA_FLAGS=-allow-unsupported-compiler -I"C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.2/include" -I"C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.2/include/cccl"' `
+            "-DCUDAToolkit_ROOT=$env:CUDA_PATH" `
             "-DBASALT_MODELS=qwen4exp;qwen35moe;bailingmoe3;inkling2"
 
       - name: Build Basalt-Ada
         shell: pwsh
-        run: |
-          $cudaDir = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2"
-          $env:Path = "$cudaDir\bin;$env:Path"
-          cmake --build build-ada -j
+        run: cmake --build build-ada -j
 
       - name: Copy CUDA Runtime DLLs
         shell: pwsh
         run: |
-          $cudaBin = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2\bin"
+          $cudaBin = "$env:CUDA_PATH\bin"
           if (Test-Path "$cudaBin\x64") { $cudaBin = "$cudaBin\x64" }
           Copy-Item "$cudaBin\cudart64_*.dll" -Destination "bin\" -ErrorAction SilentlyContinue
           Copy-Item "$cudaBin\cublas64_*.dll" -Destination "bin\" -ErrorAction SilentlyContinue
